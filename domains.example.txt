@@ -1,0 +1,5 @@
+# List one domain per line — the domains your business sends email from.
+# Copy this file to domains.txt and edit before running the check.
+# Lines starting with # are ignored.
+
+example.co.uk

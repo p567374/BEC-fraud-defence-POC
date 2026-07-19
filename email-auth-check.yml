@@ -1,0 +1,59 @@
+name: Email Authentication Check (SPF/DKIM/DMARC)
+
+on:
+  schedule:
+    # Weekly — DNS records can be changed by a compromised registrar account
+    # or drift after a provider migration; periodic checking catches this.
+    - cron: '0 7 * * 1'
+  workflow_dispatch: {}
+  push:
+    paths:
+      - 'config/domains.txt'
+      - 'scripts/check_email_auth.py'
+
+permissions:
+  contents: read
+
+jobs:
+  check-email-auth:
+    name: Check SPF/DKIM/DMARC
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: pip install dnspython
+
+      - name: Confirm domains config exists
+        run: |
+          if [ ! -f config/domains.txt ]; then
+            echo "config/domains.txt not found — copy config/domains.example.txt to config/domains.txt and add your real domain(s)."
+            exit 1
+          fi
+
+      - name: Run email authentication check
+        run: python scripts/check_email_auth.py --domains-file config/domains.txt --output email-auth-report.md
+        continue-on-error: true
+        id: check
+
+      - name: Add report to job summary
+        run: cat email-auth-report.md >> $GITHUB_STEP_SUMMARY
+
+      - name: Upload report artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: email-auth-report
+          path: email-auth-report.md
+          retention-days: 90
+
+      - name: Fail job if critical findings
+        if: steps.check.outcome == 'failure'
+        run: |
+          echo "One or more domains have FAIL-level email authentication findings. See the job summary above."
+          exit 1
